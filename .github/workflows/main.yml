@@ -1,4 +1,3 @@
-name: CI Pipeline (App + Nginx & Compose)
 
 on:
   push:
@@ -7,6 +6,7 @@ on:
 
 env:
   COMPOSE_PROJECT_NAME: app_ci
+  BUILD_ENV: ci
 
 defaults:
   run:
@@ -75,6 +75,11 @@ jobs:
     needs: lint-and-test
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      IMAGE_TAG: ${{ github.sha }}
+      POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+      POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
 
     steps:
       - name: Checkout repository
@@ -100,6 +105,20 @@ jobs:
             fi
           done
 
-      - name: Build sample Docker image tagged with commit SHA
+      - name: Build Docker images for backend and frontend
         run: |
-          docker build -t app:${{ github.sha }} . || true
+          echo "Building images in environment: $BUILD_ENV with tag: $IMAGE_TAG"
+          docker build -t api:${IMAGE_TAG} -f backend/deployment/Dockerfile backend
+          docker build -t web:${IMAGE_TAG} -f frontend/deployment/Dockerfile frontend
+
+      - name: Save build metadata artifact
+        run: |
+          mkdir -p ci-artifact
+          printf "sha=%s\nenv=%s\ndb=%s\nuser=%s\n" "$IMAGE_TAG" "$BUILD_ENV" "$POSTGRES_DB" "$POSTGRES_USER" > ci-artifact/build-info.txt
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-info-${{ github.sha }}
+          path: lecture-starter-docker1-main/lecture-starter-docker1-main/ci-artifact/build-info.txt
+          if-no-files-found: warn
