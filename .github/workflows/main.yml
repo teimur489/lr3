@@ -188,7 +188,7 @@ jobs:
           docker run --rm \
             -v "$PWD/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
             -v "$PWD/nginx/certs:/etc/nginx/certs:ro" \
-            nginx:alpine sh -c "echo '127.0.0.1 api' >> /etc/hosts && nginx -t"
+            nginx:alpine sh -c 'echo "127.0.0.1 api" >> /etc/hosts && nginx -t'
 
   build:
     needs: lint-and-test
