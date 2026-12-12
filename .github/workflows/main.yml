@@ -122,3 +122,12 @@ jobs:
           name: build-info-${{ github.sha }}
           path: lecture-starter-docker1-main/lecture-starter-docker1-main/ci-artifact/build-info.txt
           if-no-files-found: warn
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: stagi
+    steps:
+      - name: Prepare release package
+        run: |
+          echo "Preparing release for commit ${{ github.sha }} in environment staging"
