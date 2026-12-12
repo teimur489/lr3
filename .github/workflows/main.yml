@@ -1,4 +1,4 @@
-name: CI Pipeline
+name: CI Pipeline (App + Nginx & Compose)
 
 on:
   push:
@@ -7,6 +7,10 @@ on:
 
 env:
   COMPOSE_PROJECT_NAME: app_ci
+
+defaults:
+  run:
+    working-directory: lecture-starter-docker1-main/lecture-starter-docker1-main
 
 jobs:
   lint-and-test:
@@ -28,29 +32,31 @@ jobs:
 
       - name: Install dependencies
         run: |
-          for dir in . backend frontend; do
-            if [ -d "$dir" ] && [ -f "$dir/package.json" ]; then
-              if [ -f "$dir/package-lock.json" ]; then
-                npm --prefix "$dir" ci || npm --prefix "$dir" install
-              else
-                npm --prefix "$dir" install
-              fi
+          for dir in backend frontend; do
+            if [ -f "$dir/package-lock.json" ]; then
+              npm --prefix "$dir" ci || npm --prefix "$dir" install
+            elif [ -f "$dir/package.json" ]; then
+              npm --prefix "$dir" install
             fi
           done
 
-      - name: Run linter
+      - name: Run linter (if configured)
         run: |
-          for dir in . backend frontend; do
-            if [ -d "$dir" ] && [ -f "$dir/package.json" ] && node -e "const p=require('./$dir/package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
+          for dir in backend frontend; do
+            if [ -f "$dir/package.json" ] && node -e "const p=require('./$dir/package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
               npm --prefix "$dir" run lint
+            else
+              echo "$dir lint script not defined, skipping."
             fi
           done
 
-      - name: Run tests
+      - name: Run tests (if configured)
         run: |
-          for dir in . backend frontend; do
-            if [ -d "$dir" ] && [ -f "$dir/package.json" ] && node -e "const p=require('./$dir/package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
+          for dir in backend frontend; do
+            if [ -f "$dir/package.json" ] && node -e "const p=require('./$dir/package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
               npm --prefix "$dir" test -- --watchAll=false 2>/dev/null || npm --prefix "$dir" test
+            else
+              echo "$dir test script not defined, skipping."
             fi
           done
 
@@ -69,8 +75,8 @@ jobs:
       - name: Validate nginx.conf syntax
         run: |
           docker run --rm \
-            -v "${{ github.workspace }}/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
-            -v "${{ github.workspace }}/nginx/certs:/etc/nginx/certs:ro" \
+            -v "$PWD/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            -v "$PWD/nginx/certs:/etc/nginx/certs:ro" \
             nginx:alpine nginx -t
 
   build:
@@ -91,18 +97,16 @@ jobs:
 
       - name: Install dependencies and build
         run: |
-          for dir in . backend frontend; do
-            if [ -d "$dir" ] && [ -f "$dir/package.json" ]; then
-              if [ -f "$dir/package-lock.json" ]; then
-                npm --prefix "$dir" ci || npm --prefix "$dir" install
-              else
-                npm --prefix "$dir" install
-              fi
-              if node -e "const p=require('./$dir/package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
-                npm --prefix "$dir" run build
-              fi
+          for dir in backend frontend; do
+            if [ -f "$dir/package-lock.json" ]; then
+              npm --prefix "$dir" ci || npm --prefix "$dir" install
+            elif [ -f "$dir/package.json" ]; then
+              npm --prefix "$dir" install
+            fi
+            if [ -f "$dir/package.json" ] && node -e "const p=require('./$dir/package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+              npm --prefix "$dir" run build
             fi
           done
 
       - name: Build sample Docker image tagged with commit SHA
-        run: docker build -t ci-demo-app:${{ github.sha }} . 2>/dev/null || true
+        run: docker build -t ci-demo-app:${{ github.sha }} . 2>/dev/null || echo "Root Dockerfile not found; build Dockerfiles inside service directories as needed."
