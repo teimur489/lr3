@@ -1,4 +1,4 @@
-name: CI Pipeline (App + Nginx & Compose)
+name: CI Pipeline
 
 on:
   push:
@@ -28,34 +28,31 @@ jobs:
 
       - name: Install dependencies
         run: |
-          npm --prefix backend ci
-          npm --prefix frontend ci
+          for dir in . backend frontend; do
+            if [ -d "$dir" ] && [ -f "$dir/package.json" ]; then
+              if [ -f "$dir/package-lock.json" ]; then
+                npm --prefix "$dir" ci || npm --prefix "$dir" install
+              else
+                npm --prefix "$dir" install
+              fi
+            fi
+          done
 
-      - name: Run linter (if configured)
+      - name: Run linter
         run: |
-          if node -e "const p=require('./backend/package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
-            npm --prefix backend run lint
-          else
-            echo "Backend lint script not defined, skipping."
-          fi
-          if node -e "const p=require('./frontend/package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
-            npm --prefix frontend run lint
-          else
-            echo "Frontend lint script not defined, skipping."
-          fi
+          for dir in . backend frontend; do
+            if [ -d "$dir" ] && [ -f "$dir/package.json" ] && node -e "const p=require('./$dir/package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
+              npm --prefix "$dir" run lint
+            fi
+          done
 
-      - name: Run tests (if configured)
+      - name: Run tests
         run: |
-          if node -e "const p=require('./backend/package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
-            npm --prefix backend test -- --watchAll=false 2>/dev/null || npm --prefix backend test
-          else
-            echo "Backend test script not defined, skipping."
-          fi
-          if node -e "const p=require('./frontend/package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
-            npm --prefix frontend test -- --watchAll=false 2>/dev/null || npm --prefix frontend test
-          else
-            echo "Frontend test script not defined, skipping."
-          fi
+          for dir in . backend frontend; do
+            if [ -d "$dir" ] && [ -f "$dir/package.json" ] && node -e "const p=require('./$dir/package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
+              npm --prefix "$dir" test -- --watchAll=false 2>/dev/null || npm --prefix "$dir" test
+            fi
+          done
 
       - name: Validate docker-compose.yaml
         run: docker compose config -q
@@ -94,15 +91,18 @@ jobs:
 
       - name: Install dependencies and build
         run: |
-          npm --prefix backend ci
-          if node -e "const p=require('./backend/package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
-            npm --prefix backend run build
-          fi
-          npm --prefix frontend ci
-          if node -e "const p=require('./frontend/package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
-            npm --prefix frontend run build
-          fi
+          for dir in . backend frontend; do
+            if [ -d "$dir" ] && [ -f "$dir/package.json" ]; then
+              if [ -f "$dir/package-lock.json" ]; then
+                npm --prefix "$dir" ci || npm --prefix "$dir" install
+              else
+                npm --prefix "$dir" install
+              fi
+              if node -e "const p=require('./$dir/package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+                npm --prefix "$dir" run build
+              fi
+            fi
+          done
 
       - name: Build sample Docker image tagged with commit SHA
-        run: |
-          docker build -t ci-demo-app:${{ github.sha }} . 2>/dev/null || echo "Root Dockerfile not found; build Dockerfiles inside service directories as needed."
+        run: docker build -t ci-demo-app:${{ github.sha }} . 2>/dev/null || true
