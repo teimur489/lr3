@@ -24,29 +24,39 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
 
-      - name: Install dependencies (if package-lock.json exists)
+      - name: Install dependencies
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          elif [ -f package.json ]; then
-            npm install
-          fi
+          npm --prefix backend ci
+          npm --prefix frontend ci
 
       - name: Run linter (if configured)
         run: |
-          if [ -f package.json ] && node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
-            npm run lint
+          if node -e "const p=require('./backend/package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
+            npm --prefix backend run lint
           else
-            echo "Lint script not defined, skipping."
+            echo "Backend lint script not defined, skipping."
+          fi
+          if node -e "const p=require('./frontend/package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
+            npm --prefix frontend run lint
+          else
+            echo "Frontend lint script not defined, skipping."
           fi
 
       - name: Run tests (if configured)
         run: |
-          if [ -f package.json ] && node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
-            npm test -- --watchAll=false 2>/dev/null || npm test
+          if node -e "const p=require('./backend/package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
+            npm --prefix backend test -- --watchAll=false 2>/dev/null || npm --prefix backend test
           else
-            echo "Test script not defined, skipping."
+            echo "Backend test script not defined, skipping."
+          fi
+          if node -e "const p=require('./frontend/package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
+            npm --prefix frontend test -- --watchAll=false 2>/dev/null || npm --prefix frontend test
+          else
+            echo "Frontend test script not defined, skipping."
           fi
 
       - name: Validate docker-compose.yaml
@@ -82,14 +92,19 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
 
-      - name: Install dependencies and build (if configured)
+      - name: Install dependencies and build
         run: |
-          if [ -f package.json ]; then
-            npm ci 2>/dev/null || npm install
-            if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
-              npm run build
-            fi
+          npm --prefix backend ci
+          if node -e "const p=require('./backend/package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+            npm --prefix backend run build
+          fi
+          npm --prefix frontend ci
+          if node -e "const p=require('./frontend/package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+            npm --prefix frontend run build
           fi
 
       - name: Build sample Docker image tagged with commit SHA
